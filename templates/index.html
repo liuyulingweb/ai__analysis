@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A股智能监控系统</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://unpkg.com/echarts@5.4.3/dist/echarts.min.js"></script>
+    <link href="https://unpkg.com/element-plus@2.5.0/dist/index.css" rel="stylesheet">
+    <script src="https://unpkg.com/element-plus@2.5.0/dist/index.full.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); min-height: 100vh; color: #fff; }
+        .header { background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); padding: 20px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
+        .header h1 { font-size: 28px; margin-bottom: 5px; }
+        .header p { font-size: 14px; opacity: 0.9; }
+        .container { padding: 20px; max-width: 1400px; margin: 0 auto; }
+        .indices { display: flex; gap: 15px; margin-bottom: 20px; flex-wrap: wrap; }
+        .index-card { flex: 1; min-width: 200px; background: rgba(255,255,255,0.1); border-radius: 12px; padding: 20px; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        .index-card .name { font-size: 14px; color: #aaa; margin-bottom: 8px; }
+        .index-card .price { font-size: 28px; font-weight: bold; }
+        .index-card .change { font-size: 16px; margin-top: 5px; }
+        .up { color: #ff4757; }
+        .down { color: #2ed573; }
+        .main-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+        @media (max-width: 1100px) { .main-grid { grid-template-columns: 1fr; } }
+        .card { background: rgba(255,255,255,0.08); border-radius: 16px; padding: 20px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 20px; }
+        .card-title { font-size: 18px; font-weight: bold; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; gap: 8px; }
+        .stock-table { width: 100%; border-collapse: collapse; }
+        .stock-table th { text-align: left; padding: 12px 8px; color: #888; font-weight: normal; font-size: 13px; }
+        .stock-table td { padding: 12px 8px; border-top: 1px solid rgba(255,255,255,0.05); }
+        .stock-table tr { cursor: pointer; }
+        .stock-table tr:hover { background: rgba(255,255,255,0.1); }
+        .stock-name { font-weight: bold; }
+        .stock-code { font-size: 12px; color: #888; }
+        .price { font-size: 16px; font-weight: bold; }
+        .signal-tag { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 11px; margin: 2px; cursor: help; position: relative; }
+        .signal-good { background: rgba(46, 213, 115, 0.2); color: #2ed573; }
+        .signal-bad { background: rgba(255, 71, 87, 0.2); color: #ff4757; }
+        .signal-neutral { background: rgba(255, 255, 255, 0.1); color: #aaa; }
+        .tooltip { visibility: hidden; position: absolute; bottom: 120%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.95); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 12px; white-space: nowrap; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+        .tooltip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: rgba(0,0,0,0.95); }
+        .signal-tag:hover .tooltip { visibility: visible; }
+        .score { font-size: 14px; font-weight: bold; padding: 4px 10px; border-radius: 6px; display: inline-block; }
+        .score-high { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .score-mid { background: rgba(255,255,255,0.1); }
+        .recommend-badge { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 3px 10px; border-radius: 10px; font-size: 11px; font-weight: bold; }
+        .flow-item { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .flow-name { flex: 1; font-size: 14px; }
+        .flow-value { font-weight: bold; margin-right: 12px; font-size: 14px; }
+        .recommend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; }
+        .recommend-card { background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%); border-radius: 12px; padding: 16px; border: 1px solid rgba(102, 126, 234, 0.3); cursor: pointer; transition: all 0.3s; }
+        .recommend-card:hover { transform: translateY(-3px); box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4); }
+        .recommend-card .name { font-size: 18px; font-weight: bold; }
+        .recommend-card .code { font-size: 12px; color: #888; }
+        .recommend-card .price-wrap { display: flex; align-items: baseline; gap: 10px; margin: 8px 0; }
+        .recommend-card .price { font-size: 22px; }
+        .sector-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .sector-item { background: rgba(255,255,255,0.05); padding: 12px; border-radius: 8px; text-align: center; }
+        .sector-name { font-size: 13px; color: #aaa; margin-bottom: 5px; }
+        .sector-change { font-size: 16px; font-weight: bold; }
+        .sentiment-bar { display: flex; align-items: center; gap: 10px; margin: 15px 0; }
+        .sentiment-label { font-size: 14px; }
+        .sentiment-track { flex: 1; height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; }
+        .sentiment-fill { height: 100%; border-radius: 4px; transition: width 0.5s; }
+        .sentiment-value { font-size: 14px; font-weight: bold; width: 50px; }
+        .update-time { text-align: right; font-size: 12px; color: #666; margin-top: 20px; }
+        .detail-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 2000; }
+        .detail-content { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); border-radius: 16px; padding: 24px; max-width: 600px; width: 90%; max-height: 85vh; overflow-y: auto; border: 1px solid rgba(255,255,255,0.2); }
+        .detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .detail-close { background: none; border: none; color: #888; font-size: 28px; cursor: pointer; }
+        .detail-section { margin-bottom: 20px; }
+        .detail-section h3 { font-size: 14px; color: #888; margin-bottom: 10px; }
+        .detail-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .detail-item { background: rgba(255,255,255,0.05); padding: 12px; border-radius: 8px; }
+        .detail-label { font-size: 12px; color: #888; }
+        .detail-value { font-size: 16px; font-weight: bold; margin-top: 4px; }
+        .risk-warning { background: rgba(255, 71, 87, 0.1); border: 1px solid rgba(255, 71, 87, 0.3); border-radius: 8px; padding: 12px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+        .risk-icon { font-size: 20px; }
+        .risk-text { font-size: 13px; color: #ff6b7a; }
+        .quick-actions { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .action-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 13px; cursor: pointer; transition: all 0.3s; }
+        .action-btn:hover { background: rgba(102, 126, 234, 0.3); border-color: rgba(102, 126, 234, 0.5); }
+        .action-btn.active { background: rgba(102, 126, 234, 0.4); border-color: #667eea; }
+        .indicator-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .indicator-table th { background: rgba(255,255,255,0.1); padding: 10px; text-align: left; color: #aaa; font-weight: normal; }
+        .indicator-table td { padding: 10px; border-top: 1px solid rgba(255,255,255,0.05); color: #ccc; }
+        .indicator-table tr:hover { background: rgba(255,255,255,0.05); }
+        .indicator-name { font-weight: bold; color: #fff; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>A股智能监控系统</h1>
+            <p>多因子分析 | 智能选股 | 实时监控</p>
+        </div>
+        <div class="container">
+            <div class="risk-warning" v-if="marketChange < -5">
+                <span class="risk-icon">!</span>
+                <span class="risk-text">市场大幅下跌{{ marketChange.toFixed(2) }}%，注意控制仓位风险！</span>
+            </div>
+            <div class="indices">
+                <div class="index-card" v-for="(item, key) in indices" :key="key">
+                    <div class="name">{{ item.name }}</div>
+                    <div class="price">{{ formatNumber(item.price) }}</div>
+                    <div class="change" :class="item.change >= 0 ? 'up' : 'down'">
+                        {{ item.change >= 0 ? '+' : '' }}{{ formatNumber(item.change) }}%
+                    </div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-title"><span>市场情绪 (恐慌 - 亢奋)</span></div>
+                <div class="sentiment-bar">
+                    <span class="sentiment-label" style="color: #2ed573;">恐慌</span>
+                    <div class="sentiment-track"><div class="sentiment-fill" :style="{width: sentimentValue + '%', background: sentimentColor}"></div></div>
+                    <span class="sentiment-value" :class="sentimentValue > 60 ? 'up' : (sentimentValue < 40 ? 'down' : '')">{{ sentimentValue }}%</span>
+                    <span class="sentiment-label" style="color: #ff4757;">亢奋</span>
+                </div>
+                <div style="font-size: 12px; color: #888; text-align: center;">{{ sentimentDesc }}</div>
+            </div>
+            <div class="quick-actions">
+                <button class="action-btn" :class="sortBy === 'score' ? 'active' : ''" @click="sortBy = 'score'">推荐</button>
+                <button class="action-btn" :class="sortBy === 'change' ? 'active' : ''" @click="sortBy = 'change'">涨跌幅</button>
+                <button class="action-btn" :class="sortBy === 'volume' ? 'active' : ''" @click="sortBy = 'volume'">成交量</button>
+                <button class="action-btn" :class="sortBy === 'turnover' ? 'active' : ''" @click="sortBy = 'turnover'">换手率</button>
+            </div>
+            <!-- 自定义股票 -->
+            <div class="card">
+                <div class="card-title"><span>自定义分析</span><span style="font-size: 12px; color: #888; margin-left: auto;">添加股票代码进行分析</span></div>
+                <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                    <input type="text" v-model="newStockCode" placeholder="输入股票代码(如: 600519)" 
+                           style="flex: 1; padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.1); color: #fff; font-size: 14px;"
+                           @keyup.enter="addCustomStock">
+                    <button @click="addCustomStock" 
+                            style="padding: 10px 20px; border-radius: 8px; border: none; background: linear-gradient(90deg, #667eea, #764ba2); color: #fff; cursor: pointer; font-size: 14px;">
+                        添加
+                    </button>
+                </div>
+                <div v-if="customSignals.length > 0">
+                    <table class="stock-table">
+                        <thead><tr><th>股票</th><th>价格</th><th>涨跌幅</th><th>换手率</th><th>信号</th><th>评分</th><th>操作</th></tr></thead>
+                        <tbody>
+                            <tr v-for="stock in customSignals" :key="stock.code" @click="showDetail(stock)">
+                                <td><div class="stock-name">{{ stock.name }}</div><div class="stock-code">{{ stock.code }}</div></td>
+                                <td><div class="price">{{ formatNumber(stock.price) }}</div></td>
+                                <td><span :class="stock.change >= 0 ? 'up' : 'down'" style="font-weight: bold;">{{ stock.change >= 0 ? '+' : '' }}{{ formatNumber(stock.change) }}%</span></td>
+                                <td>{{ formatNumber(stock.turnover) }}%</td>
+                                <td><span class="signal-tag" :class="getSignalClass(s)" v-for="s in stock.signals.slice(0,2)" :key="s">{{ s }}<span class="tooltip">{{ getSignalDesc(s) }}</span></span></td>
+                                <td><span class="score" :class="stock.score >= 40 ? 'score-high' : (stock.score >= 25 ? 'score-mid' : '')">{{ stock.score }}</span></td>
+                                <td><button @click.stop="removeCustomStock(stock.code)" style="background: rgba(255,71,87,0.2); border: none; color: #ff4757; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px;">删除</button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div v-else style="text-align: center; color: #888; padding: 20px;">
+                    暂无自定义股票，请在上方输入股票代码添加
+                </div>
+            </div>
+            <div class="card" v-if="recommends.length > 0">
+                <div class="card-title"><span>重点推荐</span><span style="font-size: 12px; color: #888; margin-left: auto;">评分>=45分 点击查看</span></div>
+                <div class="recommend-grid">
+                    <div class="recommend-card" v-for="stock in recommends" :key="stock.code" @click="showDetail(stock)">
+                        <div class="name">{{ stock.name }}</div>
+                        <div class="code">{{ stock.code }}</div>
+                        <div class="price-wrap">
+                            <span class="price" :class="stock.change >= 0 ? 'up' : 'down'">{{ formatNumber(stock.price) }}</span>
+                            <span :class="stock.change >= 0 ? 'up' : 'down'">{{ stock.change >= 0 ? '+' : '' }}{{ formatNumber(stock.change) }}%</span>
+                        </div>
+                        <div><span class="signal-tag signal-good" v-for="s in stock.signals.slice(0,3)" :key="s">{{ s }}<span class="tooltip">{{ getSignalDesc(s) }}</span></span></div>
+                        <div style="margin-top: 8px;"><span class="score score-high">评分: {{ stock.score }}</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="card" style="margin-bottom: 20px;">
+                <div class="card-title"><span>股票分析</span><span style="font-size: 12px; color: #888; margin-left: auto;">共{{ signals.length }}只 点击查看详情</span></div>
+                <div style="max-height: 500px; overflow-y: auto;">
+                <table class="stock-table">
+                    <thead><tr><th>股票</th><th>价格</th><th>涨跌幅</th><th>换手率</th><th>信号</th><th>评分</th></tr></thead>
+                    <tbody>
+                        <tr v-for="stock in sortedSignals" :key="stock.code" @click="showDetail(stock)">
+                            <td><div class="stock-name">{{ stock.name }}</div><div class="stock-code">{{ stock.code }}</div></td>
+                            <td><div class="price">{{ formatNumber(stock.price) }}</div></td>
+                            <td><span :class="stock.change >= 0 ? 'up' : 'down'" style="font-weight: bold;">{{ stock.change >= 0 ? '+' : '' }}{{ formatNumber(stock.change) }}%</span></td>
+                            <td>{{ formatNumber(stock.turnover) }}%</td>
+                            <td><span class="signal-tag" :class="getSignalClass(s)" v-for="s in stock.signals" :key="s">{{ s }}<span class="tooltip">{{ getSignalDesc(s) }}</span></span></td>
+                            <td><span class="score" :class="stock.score >= 40 ? 'score-high' : (stock.score >= 25 ? 'score-mid' : '')">{{ stock.score }}</span><span class="recommend-badge" v-if="stock.recommend">买</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+                </div>
+            </div>
+            <div class="card" style="margin-top: 20px;">
+                <div class="card-title"><span>技术指标说明</span></div>
+                <table class="indicator-table">
+                    <thead><tr><th style="width: 15%;">指标</th><th style="width: 20%;">英文</th><th style="width: 65%;">说明</th></tr></thead>
+                    <tbody>
+                        <tr><td class="indicator-name">MACD</td><td>Moving Average Convergence Divergence</td><td>指数平滑异同移动平均线，用于判断趋势方向。金叉（DIFF上穿DEA）为买入信号，死叉为卖出信号</td></tr>
+                        <tr><td class="indicator-name">RSI</td><td>Relative Strength Index</td><td>相对强弱指标，RSI&lt;30为超卖（可能反弹），RSI&gt;70为超买（注意风险）</td></tr>
+                        <tr><td class="indicator-name">MA</td><td>Moving Average</td><td>移动平均线，MA5/MA10/MA20分别代表5日、10日、20日均线。均线多头排列（短期&gt;中期&gt;长期）为买入信号</td></tr>
+                        <tr><td class="indicator-name">BOLL</td><td>Bollinger Bands</td><td>布林带，由上轨、中轨、下轨组成。股价触及下轨可能反弹，触及上轨注意回调</td></tr>
+                        <tr><td class="indicator-name">成交量</td><td>Volume</td><td>股票成交的手数，成交量放大通常表示资金活跃</td></tr>
+                        <tr><td class="indicator-name">换手率</td><td>Turnover Rate</td><td>股票成交股数占流通股本的比例。3-15%为活跃，过高(&gt;25%)可能主力出货</td></tr>
+                        <tr><td class="indicator-name">主力净流入</td><td>Main Force Net Inflow</td><td>大单资金的净买入金额，正值表示主力资金买入</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <!-- 资金流向和热门板块移到最下方 -->
+            <div class="main-grid" style="margin-top: 20px;">
+                <div class="card">
+                    <div class="card-title"><span>资金流向</span></div>
+                    <div class="flow-item" v-for="flow in moneyFlow" :key="flow.industry">
+                        <div class="flow-name">{{ flow.industry }}</div>
+                        <div class="flow-value" :class="flow.flow >= 0 ? 'up' : 'down'">{{ flow.flow >= 0 ? '+' : '' }}{{ formatNumber(flow.flow) }}亿</div>
+                        <div :class="flow.change >= 0 ? 'up' : 'down'" style="font-size: 12px;">{{ flow.change >= 0 ? '+' : '' }}{{ formatNumber(flow.change) }}%</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-title"><span>热门板块</span></div>
+                    <div class="sector-grid">
+                        <div class="sector-item" v-for="sector in sectors" :key="sector.name">
+                            <div class="sector-name">{{ sector.name }}</div>
+                            <div class="sector-change" :class="sector.change >= 0 ? 'up' : 'down'">{{ sector.change >= 0 ? '+' : '' }}{{ formatNumber(sector.change) }}%</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="update-time">最后更新: {{ updateTime }}</div>
+        </div>
+        <div class="detail-modal" v-if="showModal" @click.self="showModal = false">
+            <div class="detail-content">
+                <div class="detail-header">
+                    <div><h2 style="margin: 0;">{{ currentStock.name }}</h2><span style="color: #888;">{{ currentStock.code }}</span></div>
+                    <button class="detail-close" @click="showModal = false">x</button>
+                </div>
+                <div class="detail-section">
+                    <h3>基本行情</h3>
+                    <div class="detail-grid">
+                        <div class="detail-item"><div class="detail-label">当前价格</div><div class="detail-value" :class="currentStock.change >= 0 ? 'up' : 'down'">{{ formatNumber(currentStock.price) }}元</div></div>
+                        <div class="detail-item"><div class="detail-label">涨跌幅</div><div class="detail-value" :class="currentStock.change >= 0 ? 'up' : 'down'">{{ currentStock.change >= 0 ? '+' : '' }}{{ formatNumber(currentStock.change) }}%</div></div>
+                        <div class="detail-item"><div class="detail-label">开盘/最高/最低</div><div class="detail-value">{{ formatNumber(currentStock.open) }}/{{ formatNumber(currentStock.high) }}/{{ formatNumber(currentStock.low) }}</div></div>
+                        <div class="detail-item"><div class="detail-label">成交量</div><div class="detail-value">{{ formatNumber(currentStock.volume / 10000) }}万手</div></div>
+                    </div>
+                </div>
+                <div class="detail-section" v-if="currentStock.factors">
+                    <h3>技术指标</h3>
+                    <div class="detail-grid">
+                        <div class="detail-item" v-if="currentStock.factors.macd"><div class="detail-label">MACD</div><div class="detail-value">{{ getMacdSignal(currentStock.factors.macd.signal) }}</div></div>
+                        <div class="detail-item" v-if="currentStock.factors.rsi"><div class="detail-label">RSI</div><div class="detail-value">{{ formatNumber(currentStock.factors.rsi) }} - {{ getRsiDesc(currentStock.factors.rsi) }}</div></div>
+                        <div class="detail-item" v-if="currentStock.factors.ma5"><div class="detail-label">均线(5/10/20)</div><div class="detail-value">{{ formatNumber(currentStock.factors.ma5) }}/{{ formatNumber(currentStock.factors.ma10) }}/{{ formatNumber(currentStock.factors.ma20) }}</div></div>
+                        <div class="detail-item" v-if="currentStock.factors.bollinger"><div class="detail-label">布林带</div><div class="detail-value" style="font-size: 12px;">{{ formatNumber(currentStock.factors.bollinger.upper) }}/{{ formatNumber(currentStock.factors.bollinger.middle) }}/{{ formatNumber(currentStock.factors.bollinger.lower) }}</div></div>
+                        <div class="detail-item" v-if="currentStock.factors.change_5d !== undefined"><div class="detail-label">5日涨幅</div><div class="detail-value" :class="currentStock.factors.change_5d >= 0 ? 'up' : 'down'">{{ currentStock.factors.change_5d >= 0 ? '+' : '' }}{{ formatNumber(currentStock.factors.change_5d) }}%</div></div>
+                        <div class="detail-item" v-if="currentStock.factors.main_net"><div class="detail-label">主力净流入</div><div class="detail-value" :class="currentStock.factors.main_net >= 0 ? 'up' : 'down'">{{ formatNumber(currentStock.factors.main_net) }}万</div></div>
+                    </div>
+                </div>
+                <div class="detail-section" v-if="currentStock.signals && currentStock.signals.length">
+                    <h3>分析信号</h3>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        <span class="signal-tag" :class="getSignalClass(s)" v-for="s in currentStock.signals" :key="s">{{ s }}<span class="tooltip">{{ getSignalDesc(s) }}</span></span>
+                    </div>
+                </div>
+                <div class="detail-section">
+                    <h3>综合评分</h3>
+                    <div style="text-align: center;">
+                        <span class="score score-high" style="font-size: 36px; padding: 15px 40px;">{{ currentStock.score }}分</span>
+                        <div v-if="currentStock.recommend" style="margin-top: 12px;"><span class="recommend-badge" style="font-size: 14px; padding: 8px 20px;">建议买入</span></div>
+                        <div v-else style="margin-top: 12px; color: #888; font-size: 13px;">评分&lt;45分，观望为主</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        const { createApp, ref, computed, onMounted, onUnmounted } = Vue;
+        const app = createApp({
+            setup() {
+                const indices = ref({});
+                const stocks = ref([]);
+                const signals = ref([]);
+                const recommends = ref([]);
+                const moneyFlow = ref([]);
+                const sectors = ref([{name: "新能源", change: 0}, {name: "半导体", change: 0}, {name: "白酒", change: 0}, {name: "医药", change: 0}, {name: "银行", change: 0}, {name: "AI人工智能", change: 0}]);
+                const updateTime = ref('');
+                const showModal = ref(false);
+                const currentStock = ref({});
+                const sortBy = ref('score');
+                const newStockCode = ref('');
+                const customSignals = ref([]);
+                let timer = null;
+                const formatNumber = (num) => { if (num === null || num === undefined || num === '') return '--'; return parseFloat(num).toFixed(2); };
+                const signalDescriptions = {
+                    "MACD金叉": "短期均线向上穿越长期均线，预示上涨趋势形成", "MACD多头": "MACD处于多头状态，整体趋势向上", "MACD死叉": "短期均线向下穿越长期均线，预示下跌",
+                    "RSI超卖": "RSI低于30超卖区域，股价可能迎来反弹", "RSI低位": "RSI在30-50之间，处于相对低位区域", "RSI超买": "RSI超过70超买区域，注意调整风险",
+                    "站上5日线": "股价站上5日均线，短期表现强势", "均线多头": "短期>中期>长期均线，多头排列看涨", "均线空头": "短期<中期<长期均线，空头排列看跌",
+                    "触及布林下轨": "股价触及布林带下轨，可能获得支撑反弹", "触及布林上轨": "股价触及布林带上轨，注意回调风险",
+                    "主力净流入": "主力资金买入，后市有望上涨", "主力净流出": "主力资金卖出，需谨慎", "超大单净流入": "超大单买入，大资金积极建仓",
+                    "成交量放大": "成交量明显放大，资金活跃", "温和上涨": "涨幅在0-5%，健康上涨态势", "涨幅过大": "涨幅超过7%，注意追高风险",
+                    "小幅回调": "跌幅在0-5%，可能是低吸机会", "大幅下跌": "跌幅超过7%，可能存在超卖",
+                    "换手率活跃": "换手率3-15%，交投活跃", "换手率过高": "换手率超过25%，可能主力出货", "5日涨幅": "过去5个交易日的涨跌情况"
+                };
+                const getSignalDesc = (signal) => { for (let key in signalDescriptions) { if (signal.includes(key)) return signalDescriptions[key]; } return "技术分析信号"; };
+                const getSignalClass = (signal) => { if (signal.includes('金叉') || signal.includes('多头') || signal.includes('净流入') || signal.includes('放大') || signal.includes('温和') || signal.includes('反弹')) return 'signal-good'; if (signal.includes('死叉') || signal.includes('空头') || signal.includes('净流出') || signal.includes('过大') || signal.includes('超买')) return 'signal-bad'; return 'signal-neutral'; };
+                const getMacdSignal = (signal) => { const map = {"golden_cross": "金叉", "death_cross": "死叉", "bullish": "多头", "bearish": "空头", "unknown": "未知"}; return map[signal] || signal; };
+                const getRsiDesc = (rsi) => { if (rsi < 30) return "超卖"; if (rsi < 50) return "偏弱"; if (rsi < 70) return "偏强"; return "超买"; };
+                const showDetail = (stock) => { currentStock.value = stock; showModal.value = true; };
+                
+                const addCustomStock = async () => {
+                    if (!newStockCode.value.trim()) return;
+                    try {
+                        const res = await fetch('/api/custom/add', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({code: newStockCode.value.trim()})
+                        });
+                        const data = await res.json();
+                        if (data.success) {
+                            newStockCode.value = '';
+                            await fetchCustomSignals();
+                        } else {
+                            alert(data.message || '添加失败');
+                        }
+                    } catch (e) {
+                        alert('添加失败: ' + e);
+                    }
+                };
+                
+                const removeCustomStock = async (code) => {
+                    try {
+                        await fetch('/api/custom/' + code, {method: 'DELETE'});
+                        await fetchCustomSignals();
+                    } catch (e) {
+                        alert('删除失败: ' + e);
+                    }
+                };
+                
+                const fetchCustomSignals = async () => {
+                    try {
+                        customSignals.value = await fetch('/api/custom/signals').then(r => r.json());
+                    } catch (e) {
+                        console.error('获取自定义股票失败:', e);
+                    }
+                };
+                const marketChange = computed(() => { return indices.value.sh ? indices.value.sh.change : 0; });
+                // 市场情绪：0%=恐慌(绿色左边), 100%=亢奋(红色右边)
+                const sentimentValue = computed(() => {
+                    const change = marketChange.value;
+                    let value = 50;
+                    if (change >= 5) value = 95;      // 大涨 -> 亢奋
+                    else if (change >= 3) value = 80;  // 上涨 -> 偏热
+                    else if (change >= 1) value = 65;  // 小涨 -> 偏多
+                    else if (change >= 0) value = 55;  // 平盘 -> 中性
+                    else if (change >= -1) value = 45; // 微跌 -> 偏弱
+                    else if (change >= -3) value = 30; // 小跌 -> 偏冷
+                    else if (change >= -5) value = 15; // 大跌 -> 恐慌
+                    else value = 5;                     // 暴跌 -> 极度恐慌
+                    return value;
+                });
+                const sentimentColor = computed(() => {
+                    if (sentimentValue.value >= 70) return 'linear-gradient(90deg, #ff4757, #ff6b81)'; // 亢奋-红色
+                    if (sentimentValue.value <= 30) return 'linear-gradient(90deg, #2ed573, #7bed9f)'; // 恐慌-绿色
+                    return 'linear-gradient(90deg, #ffa502, #ff6348)'; // 中性-橙色
+                });
+                const sentimentDesc = computed(() => {
+                    const v = sentimentValue.value;
+                    if (v >= 80) return "市场极度亢奋，注意追高风险";
+                    if (v >= 60) return "市场情绪偏热";
+                    if (v >= 40) return "市场情绪中性";
+                    if (v >= 20) return "市场情绪偏冷，可能存在低吸机会";
+                    return "市场极度恐慌，存在超卖反弹机会";
+                });
+                const sortedSignals = computed(() => { const list = [...signals.value]; if (sortBy.value === 'score') return list.sort((a, b) => b.score - a.score); else if (sortBy.value === 'change') return list.sort((a, b) => b.change - a.change); else if (sortBy.value === 'volume') return list.sort((a, b) => (b.volume || 0) - (a.volume || 0)); else if (sortBy.value === 'turnover') return list.sort((a, b) => (b.turnover || 0) - (a.turnover || 0)); return list; });
+                const fetchData = async () => { try { const [idxRes, stocksRes, signalsRes, recRes, flowRes, customRes] = await Promise.all([fetch('/api/market'), fetch('/api/stocks'), fetch('/api/signals'), fetch('/api/recommend'), fetch('/api/flow'), fetch('/api/custom/signals')]); indices.value = await idxRes.json(); stocks.value = await stocksRes.json(); signals.value = await signalsRes.json(); recommends.value = await recRes.json(); moneyFlow.value = await flowRes.json(); customSignals.value = await customRes.json(); if (moneyFlow.value.length >= 6) { sectors.value = moneyFlow.value.slice(0, 6).map((f, i) => ({ name: f.industry, change: f.change })); } updateTime.value = new Date().toLocaleTimeString(); } catch (e) { console.error('获取数据失败:', e); } };
+                onMounted(() => { fetchData(); timer = setInterval(fetchData, 10000); });
+                onUnmounted(() => { if (timer) clearInterval(timer); });
+                return { indices, signals, recommends, moneyFlow, sectors, updateTime, showModal, currentStock, sortBy, marketChange, sentimentValue, sentimentColor, sentimentDesc, sortedSignals, getSignalDesc, getSignalClass, getMacdSignal, getRsiDesc, showDetail, formatNumber, newStockCode, customSignals, addCustomStock, removeCustomStock };
+            }
+        });
+        app.use(ElementPlus);
+        app.mount('#app');
+    </script>
+</body>
+</html>
